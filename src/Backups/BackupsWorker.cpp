@@ -237,6 +237,15 @@ namespace
         write_settings.enable_filesystem_cache_on_write_operations = false;
         return write_settings;
     }
+
+    /// These callbacks were set by a protocol handler (e.g. `HTTPHandler`) and refer to its state, while an `ASYNC` operation
+    /// outlives the query, so nested queries (e.g. a scalar subquery in `PARTITION`) must not call them.
+    void resetProtocolHandlerCallbacks(const ContextMutablePtr & context)
+    {
+        context->setProgressCallback(nullptr);
+        context->setFileProgressCallback({});
+        context->setInteractiveCancelCallback({});
+    }
 }
 
 
@@ -455,6 +464,7 @@ struct BackupsWorker::BackupStarter
     {
         backup_settings = BackupSettings::fromBackupQuery(*backup_query);
         backup_context->makeQueryContext();
+        resetProtocolHandlerCallbacks(backup_context);
 
         /// `makeQueryContext` above resets `backup_context` to a fresh, empty `QueryPrivilegesInfo`. Sharing
         /// the originating one accounts privileges checked on copies of `backup_context` to the BACKUP query,
@@ -1171,6 +1181,7 @@ struct BackupsWorker::RestoreStarter
     {
         restore_settings = RestoreSettings::fromRestoreQuery(*restore_query);
         restore_context->makeQueryContext();
+        resetProtocolHandlerCallbacks(restore_context);
 
         /// `makeQueryContext` above reset `restore_context` to a fresh, empty `QueryPrivilegesInfo`. Account the
         /// privileges checked while restoring (in `RestorerFromBackup::checkAccessForObjectsFoundInBackup` and
